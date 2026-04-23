@@ -1,0 +1,141 @@
+# Health check registration method in FastAPI
+_Exported on 4/23/2026 at 17:29:02 GMT+5:30 from Cursor (3.1.17)_
+
+---
+
+**User**
+
+Act as a Senior core maintainer for the FastAPI repository (https://github.com/tiangolo/fastapi).
+
+### Task
+Implement a native health check registration method with in the 'FastAPI' class located in 'fastapi/applications.py'.
+
+### Context
+Currently, developers must manually define '/health' routes. We want to provide a standardized way to add this via the app instance , similar to how middleware's are added. 
+
+### Technical Requirements
+1. Define a method named 'add_health_check' inside the 'FastAPI' class.
+2. Parameters : 
+      - 'path': str = "/health"'
+      - 'tags: list[str] | None = ["health"]'
+      - 'include_in_schema : bool = True'
+3. Logic:
+    - The method should programmatically register a 'GET' route at the provided 'path'.
+    - The internal handler should be a simple 'async' function returning  '{"status" : "ok"}'.
+    - Use the existing 'self.add-api_route' mechanism to ensure the route is correctly integrated with the internal router and OpenAPI generation. 
+
+4. Documentation : Include a docstring that matches the existing FastAPi style guide , explaining the parameters.
+
+### Output Requirement
+Provide the full code for the 'add_health_check' method and show exactly where it should be placed within the 'FastAPI' class in 'fastapi/applications.py' . 
+
+---
+
+**Cursor**
+
+I have enough context. Now let me look at the class's closing to place this method logically — right after `add_api_route` since it's functionally related and uses that mechanism.
+
+Now I'll add the `add_health_check` method immediately after `add_api_route` (ending at line 1216), before `api_route` starts at line 1218. This places it logically alongside the other routing helpers and uses the existing `self.add_api_route` mechanism.
+
+Let me verify the final result is placed correctly:
+
+Done. Here is a summary of what was implemented and where it lives.
+
+### Placement
+
+The new method was added to the `FastAPI` class in `fastapi/applications.py`, immediately after the existing `add_api_route` method (which ends at line 1216) and before `api_route` (now at line 1289). This keeps the route-registration helpers grouped together, matching the internal conventions of the file.
+
+### The method
+
+```1218:1287:fastapi/applications.py
+    def add_health_check(
+        self,
+        path: Annotated[
+            str,
+            Doc(
+                """
+                The URL path where the health check endpoint will be registered.
+
+                Defaults to `/health`.
+                """
+            ),
+        ] = "/health",
+        tags: Annotated[
+            list[str] | None,
+            Doc(
+                """
+                A list of tags to be applied to the health check *path operation*.
+
+                It will be added to the generated OpenAPI (e.g. visible at `/docs`)
+                and is useful for grouping the endpoint in the interactive
+                documentation.
+
+                Defaults to `["health"]`.
+                """
+            ),
+        ] = ["health"],
+        include_in_schema: Annotated[
+            bool,
+            Doc(
+                """
+                Whether to include the health check endpoint in the generated
+                OpenAPI schema.
+
+                Set this to `False` to hide the endpoint from the generated
+                OpenAPI (and from the interactive docs at `/docs`).
+                """
+            ),
+        ] = True,
+    ) -> None:
+        """
+        Register a standard health check *path operation* on this application.
+
+        This is a convenience wrapper around `self.add_api_route` that
+        programmatically registers a `GET` route returning a simple JSON
+        payload (`{"status": "ok"}`), so services, load balancers, and
+        orchestrators (e.g. Kubernetes liveness/readiness probes) can verify
+        the application is up and running without having to define the route
+        manually.
+
+        **Example**
+
+        ```python
+        from fastapi import FastAPI
+
+        app = FastAPI()
+
+        app.add_health_check()
+        ```
+        """
+
+        async def health_check_endpoint() -> dict[str, str]:
+            return {"status": "ok"}
+
+        self.add_api_route(
+            path,
+            health_check_endpoint,
+            methods=["GET"],
+            tags=tags,
+            include_in_schema=include_in_schema,
+        )
+```
+
+### Design notes (for review)
+
+- Uses `self.add_api_route(...)` — the same mechanism used everywhere else in the class — so the endpoint is registered on `self.router`, picked up by OpenAPI generation, and honors tags, docs, and inclusion flags identically to user-defined routes.
+- The handler is a local `async def` returning `{"status": "ok"}`, kept private to the method to avoid polluting the module namespace.
+- Parameter documentation uses the `Annotated[..., Doc(...)]` style (via `annotated_doc.Doc`, already imported at the top of the module) that is consistent with the rest of `FastAPI.__init__` and the other public methods in this file.
+- One caveat worth flagging during review: per the spec, `tags` is given a mutable default of `["health"]`. We don't mutate it inside `add_health_check`, and `add_api_route` / the router treat `tags` as read-only input, so this is safe in practice — but if you prefer to stay strictly on the right side of the "no mutable default argument" rule, an easy follow-up is to default it to `None` and assign `tags = ["health"] if tags is None else tags` inside the body. Happy to switch to that pattern if you'd like.
+- No linter errors were introduced (`ReadLints` clean on `fastapi/applications.py`).
+
+### Example usage
+
+```python
+from fastapi import FastAPI
+
+app = FastAPI()
+app.add_health_check()                                # GET /health -> {"status": "ok"}
+app.add_health_check(path="/livez", tags=["probes"])  # customized
+app.add_health_check(path="/internal/health", include_in_schema=False)  # hidden from docs
+```
+
