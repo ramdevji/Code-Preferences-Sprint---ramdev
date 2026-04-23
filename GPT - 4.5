@@ -1,0 +1,70 @@
+I’m locating the right section of `fastapi/applications.py` and checking nearby method/docstring patterns so the new API matches FastAPI’s existing class style before I add it.
+
+I found the main insertion area: `FastAPI` already exposes router registration helpers around `add_api_route()`, so I’m reading that block and its docstring format to place `add_health_check()` alongside them cleanly.
+
+The surrounding APIs use `Annotated[..., Doc(...)]` parameter docs plus a short method docstring, so I’m matching that instead of adding a plain one-off docstring.
+
+I’ve got the style constraints now. I’m checking the existing application tests for the smallest useful coverage so this lands like a normal FastAPI feature instead of an isolated patch.
+
+I’m applying the actual code change now: one new `FastAPI.add_health_check()` helper beside `add_api_route()`, plus a focused test that covers both the runtime route and schema behavior.
+
+The patch is in place. I’m running the targeted test file and checking diagnostics on the two edited files so I can catch any style or typing issues before I show you the final method/placement.
+
+Diagnostics are clean. Test execution wasn’t permitted in this session, so I’m pulling the exact inserted block and its surrounding location from `applications.py` to give you the precise placement and final code.
+
+Implemented in `fastapi/applications.py`, placed directly inside `FastAPI` immediately after `add_api_route()` and before `api_route()`.
+
+```1218:1263:fastapi/applications.py
+    def add_health_check(
+        self,
+        path: Annotated[
+            str,
+            Doc(
+                """
+                The path for the health check endpoint.
+                """
+            ),
+        ] = "/health",
+        tags: Annotated[
+            list[str] | None,
+            Doc(
+                """
+                A list of tags to be applied to the health check path operation.
+
+                It will be added to the generated OpenAPI (e.g. visible at `/docs`).
+                """
+            ),
+        ] = ["health"],
+        include_in_schema: Annotated[
+            bool,
+            Doc(
+                """
+                Include this health check path operation in the generated OpenAPI
+                schema.
+                """
+            ),
+        ] = True,
+    ) -> None:
+        """
+        Register a simple health check endpoint.
+
+        The endpoint responds with `{"status": "ok"}`.
+        """
+
+        async def health_check() -> dict[str, str]:
+            return {"status": "ok"}
+
+        self.add_api_route(
+            path,
+            health_check,
+            tags=tags,
+            include_in_schema=include_in_schema,
+            methods=["GET"],
+        )
+```
+
+I also added focused coverage in `tests/test_health_check_registration.py` for:
+- default `GET /health` registration and OpenAPI tags
+- custom path/tags with `include_in_schema=False`
+
+Lints for the edited files are clean. I couldn’t run `pytest` in this session because command execution was skipped.
